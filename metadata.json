@@ -1,0 +1,6 @@
+{
+  "name": "Al-Bahjah GTMS",
+  "description": "Sistem Manajemen Tugas, Program Kerja, Arahan Pimpinan, Rapat, dan Laporan Pengurus Pusat Yayasan Al-Bahjah.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,319 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private profile and role assignment for an authenticated Pengurus Pusat user.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 128 },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "role": { "type": "string", "enum": ["Super Admin", "Wakil Ketua Umum", "Kepala Divisi", "Viewer"] },
+        "division": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "themePreference": { "type": "string", "enum": ["dark", "light"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "division", "status", "themePreference", "createdAt", "updatedAt"]
+    },
+    "UserDirectoryEntry": {
+      "title": "UserDirectoryEntry",
+      "description": "Non-PII directory record for Pengurus Pusat task and meeting assignment.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgId": { "type": "string", "enum": ["albahjah-pusat"] },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "role": { "type": "string", "enum": ["Super Admin", "Wakil Ketua Umum", "Kepala Divisi", "Viewer"] },
+        "division": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "orgId", "displayName", "role", "division", "status", "updatedAt"]
+    },
+    "AllowedEmail": {
+      "title": "AllowedEmail",
+      "description": "Allowlist entry restricting access to 1-5 verified Pengurus Pusat emails and pre-assigning roles.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "maxLength": 128 },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "role": { "type": "string", "enum": ["Super Admin", "Wakil Ketua Umum", "Kepala Divisi", "Viewer"] },
+        "division": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "active": { "type": "boolean" },
+        "addedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "displayName", "role", "division", "active", "addedBy", "createdAt", "updatedAt"]
+    },
+    "OrgSettings": {
+      "title": "OrgSettings",
+      "description": "Organizational governance settings including configurable work categories.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgId": { "type": "string", "enum": ["albahjah-pusat"] },
+        "categories": { "type": "array" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orgId", "categories", "updatedBy", "updatedAt"]
+    },
+    "WorkProgram": {
+      "title": "WorkProgram",
+      "description": "Strategic and operational work program of Yayasan Al-Bahjah Pengurus Pusat.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgId": { "type": "string", "enum": ["albahjah-pusat"] },
+        "code": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "title": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "division": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "picUid": { "type": "string", "maxLength": 128 },
+        "picName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "period": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "targetOutcome": { "type": "string", "maxLength": 1000 },
+        "budgetNote": { "type": "string", "maxLength": 500 },
+        "progress": { "type": "number" },
+        "status": { "type": "string", "enum": ["Perencanaan", "Berjalan", "Evaluasi", "Selesai"] },
+        "startDate": { "type": "string", "maxLength": 20 },
+        "endDate": { "type": "string", "maxLength": 20 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "orgId", "code", "title", "description", "division", "picUid",
+        "picName", "period", "targetOutcome", "budgetNote", "progress", "status",
+        "startDate", "endDate", "createdBy", "createdAt", "updatedAt"
+      ]
+    },
+    "LeadershipDirective": {
+      "title": "LeadershipDirective",
+      "description": "Direct instruction or mandate from Yayasan Al-Bahjah central leadership.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgId": { "type": "string", "enum": ["albahjah-pusat"] },
+        "referenceNo": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "date": { "type": "string", "maxLength": 20 },
+        "title": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "content": { "type": "string", "minLength": 3, "maxLength": 3000 },
+        "sourceLeader": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "targetDivision": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "picUid": { "type": "string", "maxLength": 128 },
+        "picName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "urgency": { "type": "string", "enum": ["Normal", "Penting", "Segera"] },
+        "status": { "type": "string", "enum": ["Belum Dimulai", "Baru", "Ditindaklanjuti", "Dilaporkan", "Selesai"] },
+        "followUpNotes": { "type": "string", "maxLength": 2000 },
+        "result": { "type": "string", "maxLength": 1000 },
+        "documentUrl": { "type": "string", "maxLength": 500 },
+        "convertedTaskId": { "type": "string", "maxLength": 128 },
+        "dueDate": { "type": "string", "maxLength": 20 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "orgId", "referenceNo", "date", "title", "content", "sourceLeader",
+        "targetDivision", "picUid", "picName", "urgency", "status",
+        "followUpNotes", "result", "documentUrl", "convertedTaskId", "dueDate",
+        "createdBy", "createdAt", "updatedAt"
+      ]
+    },
+    "TaskItem": {
+      "title": "TaskItem",
+      "description": "Actionable task matrix entry managed by Pengurus Pusat.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgId": { "type": "string", "enum": ["albahjah-pusat"] },
+        "category": { "type": "string", "maxLength": 120 },
+        "title": { "type": "string", "minLength": 3, "maxLength": 240 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "division": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "assigneeUid": { "type": "string", "maxLength": 128 },
+        "assigneeName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "involved": { "type": "string", "maxLength": 200 },
+        "priority": { "type": "string", "enum": ["Rendah", "Sedang", "Tinggi", "Sangat Tinggi", "Mendesak"] },
+        "status": { "type": "string", "enum": ["Belum Dimulai", "Sedang Berjalan", "Menunggu Persetujuan", "Menunggu Review", "Selesai", "Terlambat"] },
+        "progress": { "type": "number" },
+        "startDate": { "type": "string", "maxLength": 20 },
+        "dueDate": { "type": "string", "maxLength": 20 },
+        "targetOutput": { "type": "string", "maxLength": 500 },
+        "waketumNotes": { "type": "string", "maxLength": 1000 },
+        "followUp": { "type": "string", "maxLength": 1000 },
+        "evidence": { "type": "string", "maxLength": 500 },
+        "evidenceUrl": { "type": "string", "maxLength": 500 },
+        "programId": { "type": "string", "maxLength": 128 },
+        "directiveId": { "type": "string", "maxLength": 128 },
+        "meetingId": { "type": "string", "maxLength": 128 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdByName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "orgId", "category", "title", "description", "division", "assigneeUid",
+        "assigneeName", "involved", "priority", "status", "progress", "startDate", "dueDate",
+        "targetOutput", "waketumNotes", "followUp", "evidence", "evidenceUrl",
+        "programId", "directiveId", "meetingId", "createdBy", "createdByName", "createdAt", "updatedAt"
+      ]
+    },
+    "MeetingRecord": {
+      "title": "MeetingRecord",
+      "description": "Central board meeting schedule, agenda, attendees, minutes, follow-up, and decisions.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgId": { "type": "string", "enum": ["albahjah-pusat"] },
+        "title": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "meetingType": { "type": "string", "enum": ["Rapat Pleno", "Rapat Harian", "Koordinasi Divisi", "Evaluasi Khusus"] },
+        "date": { "type": "string", "maxLength": 20 },
+        "time": { "type": "string", "maxLength": 20 },
+        "locationOrLink": { "type": "string", "maxLength": 300 },
+        "leaderName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "attendees": { "type": "array" },
+        "agenda": { "type": "string", "maxLength": 2000 },
+        "minutes": { "type": "string", "maxLength": 5000 },
+        "decisions": { "type": "string", "maxLength": 3000 },
+        "followUp": { "type": "string", "maxLength": 1000 },
+        "picName": { "type": "string", "maxLength": 100 },
+        "followUpDate": { "type": "string", "maxLength": 20 },
+        "documentUrl": { "type": "string", "maxLength": 500 },
+        "convertedTaskId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["Terjadwal", "Berlangsung", "Selesai", "Dibatalkan"] },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "orgId", "title", "meetingType", "date", "time", "locationOrLink",
+        "leaderName", "attendees", "agenda", "minutes", "decisions",
+        "followUp", "picName", "followUpDate", "documentUrl", "convertedTaskId",
+        "status", "createdBy", "createdAt", "updatedAt"
+      ]
+    },
+    "GovernanceReport": {
+      "title": "GovernanceReport",
+      "description": "Periodic or activity report submitted by divisions and reviewed by leadership.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgId": { "type": "string", "enum": ["albahjah-pusat"] },
+        "title": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "reportType": { "type": "string", "enum": ["Laporan Bulanan", "Laporan Triwulan", "Laporan Kegiatan", "Laporan Khusus"] },
+        "division": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "period": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "summary": { "type": "string", "minLength": 3, "maxLength": 3000 },
+        "achievements": { "type": "string", "maxLength": 2000 },
+        "challenges": { "type": "string", "maxLength": 2000 },
+        "recommendations": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["Draft", "Diajukan", "Disetujui", "Perlu Revisi"] },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "reviewedBy": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "orgId", "title", "reportType", "division", "period", "summary",
+        "achievements", "challenges", "recommendations", "status", "authorUid",
+        "authorName", "reviewedBy", "createdAt", "updatedAt"
+      ]
+    },
+    "DocumentRecord": {
+      "title": "DocumentRecord",
+      "description": "Metadata registry for official Yayasan documents and Google Drive backups.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgId": { "type": "string", "enum": ["albahjah-pusat"] },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "category": { "type": "string", "enum": ["SK & Legalitas", "SOP & Panduan", "Notulensi", "Laporan", "Backup JSON", "Lainnya"] },
+        "division": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "mimeType": { "type": "string", "maxLength": 120 },
+        "fileSize": { "type": "number" },
+        "driveFileId": { "type": "string", "maxLength": 200 },
+        "driveWebViewLink": { "type": "string", "maxLength": 500 },
+        "uploadedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uploadedByName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "orgId", "title", "category", "division", "description", "fileName",
+        "mimeType", "fileSize", "driveFileId", "driveWebViewLink", "uploadedBy",
+        "uploadedByName", "createdAt", "updatedAt"
+      ]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Immutable audit log entry recording governance mutations.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgId": { "type": "string", "enum": ["albahjah-pusat"] },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "actorRole": { "type": "string", "maxLength": 40 },
+        "action": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "entityType": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "entityTitle": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orgId", "actorUid", "actorName", "actorRole", "action", "entityType", "entityTitle", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profiles with role, theme preference, and PII email."
+    },
+    "/user_directory/{userId}": {
+      "schema": { "$ref": "#/entities/UserDirectoryEntry" },
+      "description": "Non-PII organizational directory for active Pengurus Pusat members."
+    },
+    "/allowed_emails/{emailId}": {
+      "schema": { "$ref": "#/entities/AllowedEmail" },
+      "description": "Allowlist of authorized Pengurus Pusat emails (1-5 users) managed by Super Admin."
+    },
+    "/org_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/OrgSettings" },
+      "description": "Organizational governance settings such as configurable job categories."
+    },
+    "/programs/{programId}": {
+      "schema": { "$ref": "#/entities/WorkProgram" },
+      "description": "Central board work programs."
+    },
+    "/directives/{directiveId}": {
+      "schema": { "$ref": "#/entities/LeadershipDirective" },
+      "description": "Leadership directives and follow-up tracking."
+    },
+    "/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/TaskItem" },
+      "description": "Operational task matrix assigned across Pengurus Pusat divisions."
+    },
+    "/meetings/{meetingId}": {
+      "schema": { "$ref": "#/entities/MeetingRecord" },
+      "description": "Central board meeting agendas, attendees, minutes, and follow-up."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/GovernanceReport" },
+      "description": "Periodic and activity reports."
+    },
+    "/documents/{docId}": {
+      "schema": { "$ref": "#/entities/DocumentRecord" },
+      "description": "Document metadata and Google Drive file references."
+    },
+    "/activity_logs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Immutable governance activity trail."
+    }
+  }
+}

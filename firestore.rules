@@ -1,0 +1,686 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Pillar 0: Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Hardened Primitives
+    // -------------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmailId(emailId) {
+      return emailId is string
+        && emailId.size() >= 5
+        && emailId.size() <= 128
+        && emailId.matches('^[a-zA-Z0-9._%+\\-]+@[a-zA-Z0-9.\\-]+\\.[a-zA-Z]{2,}$');
+    }
+
+    function isOrgId(val) {
+      return val is string && val == 'albahjah-pusat';
+    }
+
+    function isValidRole(role) {
+      return role in ['Super Admin', 'Wakil Ketua Umum', 'Kepala Divisi', 'Viewer'];
+    }
+
+    function isBootstrapAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'waketumtakosi@albahjah.or.id';
+    }
+
+    function hasUserDoc() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isUserActive() {
+      return hasUserDoc() && userData().status == 'active';
+    }
+
+    function isSuperAdmin() {
+      return isBootstrapAdmin() || (isVerifiedUser() && isUserActive() && userData().role == 'Super Admin');
+    }
+
+    function isWakilKetuaUmum() {
+      return isVerifiedUser() && isUserActive() && userData().role == 'Wakil Ketua Umum';
+    }
+
+    function isKepalaDivisi() {
+      return isVerifiedUser() && isUserActive() && userData().role == 'Kepala Divisi';
+    }
+
+    function isActivePengurus() {
+      return isBootstrapAdmin() || (
+        isVerifiedUser()
+        && isUserActive()
+        && isValidRole(userData().role)
+      );
+    }
+
+    function canWriteOperational() {
+      return isSuperAdmin() || isWakilKetuaUmum() || isKepalaDivisi();
+    }
+
+    function canManageProgramsAndDirectives() {
+      return isSuperAdmin() || isWakilKetuaUmum();
+    }
+
+    function hasValidAllowedEmail() {
+      return isVerifiedUser()
+        && request.auth.token.email is string
+        && exists(/databases/$(database)/documents/allowed_emails/$(request.auth.token.email))
+        && get(/databases/$(database)/documents/allowed_emails/$(request.auth.token.email)).data.active == true;
+    }
+
+    function allowedEmailRole() {
+      return get(/databases/$(database)/documents/allowed_emails/$(request.auth.token.email)).data.role;
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints
+    // -------------------------------------------------------------------------
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'division', 'status', 'themePreference', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'division', 'status', 'themePreference', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 128
+        && data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 100
+        && isValidRole(data.role)
+        && data.division is string && data.division.size() >= 2 && data.division.size() <= 80
+        && data.status in ['active', 'inactive']
+        && data.themePreference in ['dark', 'light']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserDirectoryEntry(data) {
+      return data.keys().hasAll(['uid', 'orgId', 'displayName', 'role', 'division', 'status', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'orgId', 'displayName', 'role', 'division', 'status', 'updatedAt'])
+        && isValidId(data.uid)
+        && isOrgId(data.orgId)
+        && data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 100
+        && isValidRole(data.role)
+        && data.division is string && data.division.size() >= 2 && data.division.size() <= 80
+        && data.status in ['active', 'inactive']
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAllowedEmail(data) {
+      return data.keys().hasAll(['email', 'displayName', 'role', 'division', 'active', 'addedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['email', 'displayName', 'role', 'division', 'active', 'addedBy', 'createdAt', 'updatedAt'])
+        && isValidEmailId(data.email)
+        && data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 100
+        && isValidRole(data.role)
+        && data.division is string && data.division.size() >= 2 && data.division.size() <= 80
+        && data.active is bool
+        && isValidId(data.addedBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrgSettings(data) {
+      return data.keys().hasAll(['id', 'orgId', 'categories', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'orgId', 'categories', 'updatedBy', 'updatedAt'])
+        && isValidId(data.id)
+        && isOrgId(data.orgId)
+        && data.categories is list && data.categories.size() <= 40
+        && (data.categories.size() == 0 || (data.categories[0] is string && data.categories[0].size() <= 120))
+        && isValidId(data.updatedBy)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkProgram(data) {
+      return data.keys().hasAll([
+          'id', 'orgId', 'code', 'title', 'description', 'division', 'picUid',
+          'picName', 'period', 'targetOutcome', 'budgetNote', 'progress', 'status',
+          'startDate', 'endDate', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'orgId', 'code', 'title', 'description', 'division', 'picUid',
+          'picName', 'period', 'targetOutcome', 'budgetNote', 'progress', 'status',
+          'startDate', 'endDate', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isOrgId(data.orgId)
+        && data.code is string && data.code.size() >= 2 && data.code.size() <= 32
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 160
+        && data.description is string && data.description.size() <= 2000
+        && data.division is string && data.division.size() >= 2 && data.division.size() <= 80
+        && data.picUid is string && data.picUid.size() <= 128
+        && data.picName is string && data.picName.size() >= 2 && data.picName.size() <= 100
+        && data.period is string && data.period.size() >= 2 && data.period.size() <= 60
+        && data.targetOutcome is string && data.targetOutcome.size() <= 1000
+        && data.budgetNote is string && data.budgetNote.size() <= 500
+        && data.progress is number && data.progress >= 0 && data.progress <= 100
+        && data.status in ['Perencanaan', 'Berjalan', 'Evaluasi', 'Selesai']
+        && data.startDate is string && data.startDate.size() <= 20
+        && data.endDate is string && data.endDate.size() <= 20
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDirective(data) {
+      return data.keys().hasAll([
+          'id', 'orgId', 'referenceNo', 'date', 'title', 'content', 'sourceLeader',
+          'targetDivision', 'picUid', 'picName', 'urgency', 'status',
+          'followUpNotes', 'result', 'documentUrl', 'convertedTaskId', 'dueDate',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'orgId', 'referenceNo', 'date', 'title', 'content', 'sourceLeader',
+          'targetDivision', 'picUid', 'picName', 'urgency', 'status',
+          'followUpNotes', 'result', 'documentUrl', 'convertedTaskId', 'dueDate',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isOrgId(data.orgId)
+        && data.referenceNo is string && data.referenceNo.size() >= 2 && data.referenceNo.size() <= 40
+        && data.date is string && data.date.size() <= 20
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 160
+        && data.content is string && data.content.size() >= 3 && data.content.size() <= 3000
+        && data.sourceLeader is string && data.sourceLeader.size() >= 2 && data.sourceLeader.size() <= 100
+        && data.targetDivision is string && data.targetDivision.size() >= 2 && data.targetDivision.size() <= 80
+        && data.picUid is string && data.picUid.size() <= 128
+        && data.picName is string && data.picName.size() >= 2 && data.picName.size() <= 100
+        && data.urgency in ['Normal', 'Penting', 'Segera']
+        && data.status in ['Belum Dimulai', 'Baru', 'Ditindaklanjuti', 'Dilaporkan', 'Selesai']
+        && data.followUpNotes is string && data.followUpNotes.size() <= 2000
+        && data.result is string && data.result.size() <= 1000
+        && data.documentUrl is string && data.documentUrl.size() <= 500
+        && data.convertedTaskId is string && data.convertedTaskId.size() <= 128
+        && data.dueDate is string && data.dueDate.size() <= 20
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTask(data) {
+      return data.keys().hasAll([
+          'id', 'orgId', 'category', 'title', 'description', 'division', 'assigneeUid',
+          'assigneeName', 'involved', 'priority', 'status', 'progress', 'startDate', 'dueDate',
+          'targetOutput', 'waketumNotes', 'followUp', 'evidence', 'evidenceUrl',
+          'programId', 'directiveId', 'meetingId', 'createdBy', 'createdByName', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'orgId', 'category', 'title', 'description', 'division', 'assigneeUid',
+          'assigneeName', 'involved', 'priority', 'status', 'progress', 'startDate', 'dueDate',
+          'targetOutput', 'waketumNotes', 'followUp', 'evidence', 'evidenceUrl',
+          'programId', 'directiveId', 'meetingId', 'createdBy', 'createdByName', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isOrgId(data.orgId)
+        && data.category is string && data.category.size() <= 120
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 240
+        && data.description is string && data.description.size() <= 2000
+        && data.division is string && data.division.size() >= 2 && data.division.size() <= 80
+        && data.assigneeUid is string && data.assigneeUid.size() <= 128
+        && data.assigneeName is string && data.assigneeName.size() >= 2 && data.assigneeName.size() <= 100
+        && data.involved is string && data.involved.size() <= 200
+        && data.priority in ['Rendah', 'Sedang', 'Tinggi', 'Sangat Tinggi', 'Mendesak']
+        && data.status in ['Belum Dimulai', 'Sedang Berjalan', 'Menunggu Persetujuan', 'Menunggu Review', 'Selesai', 'Terlambat']
+        && data.progress is number && data.progress >= 0 && data.progress <= 100
+        && data.startDate is string && data.startDate.size() <= 20
+        && data.dueDate is string && data.dueDate.size() <= 20
+        && data.targetOutput is string && data.targetOutput.size() <= 500
+        && data.waketumNotes is string && data.waketumNotes.size() <= 1000
+        && data.followUp is string && data.followUp.size() <= 1000
+        && data.evidence is string && data.evidence.size() <= 500
+        && data.evidenceUrl is string && data.evidenceUrl.size() <= 500
+        && data.programId is string && data.programId.size() <= 128
+        && data.directiveId is string && data.directiveId.size() <= 128
+        && data.meetingId is string && data.meetingId.size() <= 128
+        && isValidId(data.createdBy)
+        && data.createdByName is string && data.createdByName.size() >= 2 && data.createdByName.size() <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMeeting(data) {
+      return data.keys().hasAll([
+          'id', 'orgId', 'title', 'meetingType', 'date', 'time', 'locationOrLink',
+          'leaderName', 'attendees', 'agenda', 'minutes', 'decisions',
+          'followUp', 'picName', 'followUpDate', 'documentUrl', 'convertedTaskId',
+          'status', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'orgId', 'title', 'meetingType', 'date', 'time', 'locationOrLink',
+          'leaderName', 'attendees', 'agenda', 'minutes', 'decisions',
+          'followUp', 'picName', 'followUpDate', 'documentUrl', 'convertedTaskId',
+          'status', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isOrgId(data.orgId)
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 160
+        && data.meetingType in ['Rapat Pleno', 'Rapat Harian', 'Koordinasi Divisi', 'Evaluasi Khusus']
+        && data.date is string && data.date.size() <= 20
+        && data.time is string && data.time.size() <= 20
+        && data.locationOrLink is string && data.locationOrLink.size() <= 300
+        && data.leaderName is string && data.leaderName.size() >= 2 && data.leaderName.size() <= 100
+        && data.attendees is list && data.attendees.size() <= 20
+        && (data.attendees.size() == 0 || (data.attendees[0] is string && data.attendees[0].size() <= 100))
+        && data.agenda is string && data.agenda.size() <= 2000
+        && data.minutes is string && data.minutes.size() <= 5000
+        && data.decisions is string && data.decisions.size() <= 3000
+        && data.followUp is string && data.followUp.size() <= 1000
+        && data.picName is string && data.picName.size() <= 100
+        && data.followUpDate is string && data.followUpDate.size() <= 20
+        && data.documentUrl is string && data.documentUrl.size() <= 500
+        && data.convertedTaskId is string && data.convertedTaskId.size() <= 128
+        && data.status in ['Terjadwal', 'Berlangsung', 'Selesai', 'Dibatalkan']
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReport(data) {
+      return data.keys().hasAll([
+          'id', 'orgId', 'title', 'reportType', 'division', 'period', 'summary',
+          'achievements', 'challenges', 'recommendations', 'status', 'authorUid',
+          'authorName', 'reviewedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'orgId', 'title', 'reportType', 'division', 'period', 'summary',
+          'achievements', 'challenges', 'recommendations', 'status', 'authorUid',
+          'authorName', 'reviewedBy', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isOrgId(data.orgId)
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 160
+        && data.reportType in ['Laporan Bulanan', 'Laporan Triwulan', 'Laporan Kegiatan', 'Laporan Khusus']
+        && data.division is string && data.division.size() >= 2 && data.division.size() <= 80
+        && data.period is string && data.period.size() >= 2 && data.period.size() <= 60
+        && data.summary is string && data.summary.size() >= 3 && data.summary.size() <= 3000
+        && data.achievements is string && data.achievements.size() <= 2000
+        && data.challenges is string && data.challenges.size() <= 2000
+        && data.recommendations is string && data.recommendations.size() <= 2000
+        && data.status in ['Draft', 'Diajukan', 'Disetujui', 'Perlu Revisi']
+        && isValidId(data.authorUid)
+        && data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 100
+        && data.reviewedBy is string && data.reviewedBy.size() <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDocument(data) {
+      return data.keys().hasAll([
+          'id', 'orgId', 'title', 'category', 'division', 'description', 'fileName',
+          'mimeType', 'fileSize', 'driveFileId', 'driveWebViewLink', 'uploadedBy',
+          'uploadedByName', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'orgId', 'title', 'category', 'division', 'description', 'fileName',
+          'mimeType', 'fileSize', 'driveFileId', 'driveWebViewLink', 'uploadedBy',
+          'uploadedByName', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isOrgId(data.orgId)
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 160
+        && data.category in ['SK & Legalitas', 'SOP & Panduan', 'Notulensi', 'Laporan', 'Backup JSON', 'Lainnya']
+        && data.division is string && data.division.size() >= 2 && data.division.size() <= 80
+        && data.description is string && data.description.size() <= 1000
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 200
+        && data.mimeType is string && data.mimeType.size() <= 120
+        && data.fileSize is number && data.fileSize >= 0
+        && data.driveFileId is string && data.driveFileId.size() <= 200
+        && data.driveWebViewLink is string && data.driveWebViewLink.size() <= 500
+        && isValidId(data.uploadedBy)
+        && data.uploadedByName is string && data.uploadedByName.size() >= 2 && data.uploadedByName.size() <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidActivityLog(data) {
+      return data.keys().hasAll(['id', 'orgId', 'actorUid', 'actorName', 'actorRole', 'action', 'entityType', 'entityTitle', 'createdAt'])
+        && data.keys().hasOnly(['id', 'orgId', 'actorUid', 'actorName', 'actorRole', 'action', 'entityType', 'entityTitle', 'createdAt'])
+        && isValidId(data.id)
+        && isOrgId(data.orgId)
+        && isValidId(data.actorUid)
+        && data.actorName is string && data.actorName.size() >= 2 && data.actorName.size() <= 100
+        && data.actorRole is string && data.actorRole.size() >= 2 && data.actorRole.size() <= 40
+        && data.action is string && data.action.size() >= 2 && data.action.size() <= 80
+        && data.entityType is string && data.entityType.size() >= 2 && data.entityType.size() <= 40
+        && data.entityTitle is string && data.entityTitle.size() >= 1 && data.entityTitle.size() <= 200
+        && data.createdAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Match Rules
+    // -------------------------------------------------------------------------
+
+    match /users/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && (request.auth.uid == userId || isSuperAdmin());
+      allow list: if isSuperAdmin();
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/user_directory/$(userId))
+        && (
+          request.auth.uid == userId && incoming().email == request.auth.token.email && (
+            (isBootstrapAdmin() && incoming().role == 'Super Admin' && incoming().status == 'active') ||
+            (hasValidAllowedEmail() && incoming().role == allowedEmailRole() && incoming().status == 'active')
+          )
+        );
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (existing().email != 'waketumtakosi@albahjah.or.id' || (incoming().role == 'Super Admin' && incoming().status == 'active'))
+        && (
+          (isSuperAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'division', 'status', 'themePreference', 'updatedAt'])) ||
+          (request.auth.uid == userId && incoming().role == existing().role && incoming().status == existing().status && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'division', 'themePreference', 'updatedAt']))
+        );
+
+      allow delete: if isSuperAdmin() && isValidId(userId) && request.auth.uid != userId && existing().email != 'waketumtakosi@albahjah.or.id';
+    }
+
+    match /user_directory/{userId} {
+      allow get: if isValidId(userId) && isActivePengurus();
+      allow list: if isActivePengurus() && resource.data.orgId == 'albahjah-pusat';
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserDirectoryEntry(incoming())
+        && incoming().uid == userId
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/users/$(userId))
+        && (
+          request.auth.uid == userId && (
+            (isBootstrapAdmin() && incoming().role == 'Super Admin' && incoming().status == 'active') ||
+            (hasValidAllowedEmail() && incoming().role == allowedEmailRole() && incoming().status == 'active')
+          )
+        );
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserDirectoryEntry(incoming())
+        && incoming().uid == existing().uid
+        && incoming().orgId == existing().orgId
+        && incoming().updatedAt == request.time
+        && (
+          (isSuperAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'division', 'status', 'updatedAt'])) ||
+          (request.auth.uid == userId && incoming().role == existing().role && incoming().status == existing().status && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'division', 'updatedAt']))
+        );
+
+      allow delete: if isSuperAdmin() && isValidId(userId) && request.auth.uid != userId;
+    }
+
+    match /allowed_emails/{emailId} {
+      allow get: if isVerifiedUser() && isValidEmailId(emailId) && (request.auth.token.email == emailId || isSuperAdmin());
+      allow list: if isSuperAdmin();
+
+      allow create: if isSuperAdmin()
+        && isValidEmailId(emailId)
+        && isValidAllowedEmail(incoming())
+        && incoming().email == emailId
+        && incoming().addedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSuperAdmin()
+        && isValidEmailId(emailId)
+        && isValidAllowedEmail(incoming())
+        && incoming().email == existing().email
+        && incoming().addedBy == existing().addedBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (existing().email != 'waketumtakosi@albahjah.or.id' || (incoming().role == 'Super Admin' && incoming().active == true))
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'division', 'active', 'updatedAt']);
+
+      allow delete: if isSuperAdmin()
+        && isValidEmailId(emailId)
+        && emailId != 'waketumtakosi@albahjah.or.id'
+        && emailId != request.auth.token.email;
+    }
+
+    match /org_settings/{settingId} {
+      allow get: if isValidId(settingId) && isActivePengurus();
+      allow list: if isActivePengurus() && resource.data.orgId == 'albahjah-pusat';
+
+      allow create: if canManageProgramsAndDirectives()
+        && isValidId(settingId)
+        && isValidOrgSettings(incoming())
+        && incoming().id == settingId
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+
+      allow update: if canManageProgramsAndDirectives()
+        && isValidId(settingId)
+        && isValidOrgSettings(incoming())
+        && incoming().id == existing().id
+        && incoming().orgId == existing().orgId
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['categories', 'updatedBy', 'updatedAt']);
+
+      allow delete: if isSuperAdmin() && isValidId(settingId);
+    }
+
+    match /programs/{programId} {
+      allow get: if isValidId(programId) && isActivePengurus();
+      allow list: if isActivePengurus() && resource.data.orgId == 'albahjah-pusat';
+
+      allow create: if canManageProgramsAndDirectives()
+        && isValidId(programId)
+        && isValidWorkProgram(incoming())
+        && incoming().id == programId
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(programId)
+        && isValidWorkProgram(incoming())
+        && incoming().id == existing().id
+        && incoming().orgId == existing().orgId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin() ||
+          (isWakilKetuaUmum() && existing().status != 'Selesai' && incoming().diff(existing()).affectedKeys().hasOnly(['code', 'title', 'description', 'division', 'picUid', 'picName', 'period', 'targetOutcome', 'budgetNote', 'progress', 'status', 'startDate', 'endDate', 'updatedAt'])) ||
+          (isKepalaDivisi() && existing().status != 'Selesai' && incoming().diff(existing()).affectedKeys().hasOnly(['progress', 'status', 'targetOutcome', 'updatedAt']))
+        );
+
+      allow delete: if canManageProgramsAndDirectives() && isValidId(programId);
+    }
+
+    match /directives/{directiveId} {
+      allow get: if isValidId(directiveId) && isActivePengurus();
+      allow list: if isActivePengurus() && resource.data.orgId == 'albahjah-pusat';
+
+      allow create: if canManageProgramsAndDirectives()
+        && isValidId(directiveId)
+        && isValidDirective(incoming())
+        && incoming().id == directiveId
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(directiveId)
+        && isValidDirective(incoming())
+        && incoming().id == existing().id
+        && incoming().orgId == existing().orgId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin() ||
+          (isWakilKetuaUmum() && existing().status != 'Selesai' && incoming().diff(existing()).affectedKeys().hasOnly(['referenceNo', 'date', 'title', 'content', 'sourceLeader', 'targetDivision', 'picUid', 'picName', 'urgency', 'status', 'followUpNotes', 'result', 'documentUrl', 'convertedTaskId', 'dueDate', 'updatedAt'])) ||
+          (isKepalaDivisi() && existing().status != 'Selesai' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'followUpNotes', 'result', 'documentUrl', 'convertedTaskId', 'updatedAt']))
+        );
+
+      allow delete: if canManageProgramsAndDirectives() && isValidId(directiveId);
+    }
+
+    match /tasks/{taskId} {
+      allow get: if isValidId(taskId) && isActivePengurus();
+      allow list: if isActivePengurus() && resource.data.orgId == 'albahjah-pusat';
+
+      allow create: if canWriteOperational()
+        && isValidId(taskId)
+        && isValidTask(incoming())
+        && incoming().id == taskId
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (incoming().programId == '' || exists(/databases/$(database)/documents/programs/$(incoming().programId)))
+        && (incoming().directiveId == '' || exists(/databases/$(database)/documents/directives/$(incoming().directiveId)));
+
+      allow update: if isVerifiedUser()
+        && isValidId(taskId)
+        && isValidTask(incoming())
+        && incoming().id == existing().id
+        && incoming().orgId == existing().orgId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdByName == existing().createdByName
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (incoming().programId == '' || exists(/databases/$(database)/documents/programs/$(incoming().programId)))
+        && (incoming().directiveId == '' || exists(/databases/$(database)/documents/directives/$(incoming().directiveId)))
+        && (
+          isSuperAdmin() ||
+          (isWakilKetuaUmum() && incoming().diff(existing()).affectedKeys().hasOnly(['category', 'title', 'description', 'division', 'assigneeUid', 'assigneeName', 'involved', 'priority', 'status', 'progress', 'startDate', 'dueDate', 'targetOutput', 'waketumNotes', 'followUp', 'evidence', 'evidenceUrl', 'programId', 'directiveId', 'meetingId', 'updatedAt'])) ||
+          (isKepalaDivisi() && existing().status != 'Selesai' && incoming().diff(existing()).affectedKeys().hasOnly(['category', 'title', 'description', 'division', 'assigneeUid', 'assigneeName', 'involved', 'priority', 'status', 'progress', 'startDate', 'dueDate', 'targetOutput', 'followUp', 'evidence', 'evidenceUrl', 'programId', 'directiveId', 'meetingId', 'updatedAt']))
+        );
+
+      allow delete: if canWriteOperational() && isValidId(taskId);
+    }
+
+    match /meetings/{meetingId} {
+      allow get: if isValidId(meetingId) && isActivePengurus();
+      allow list: if isActivePengurus() && resource.data.orgId == 'albahjah-pusat';
+
+      allow create: if canWriteOperational()
+        && isValidId(meetingId)
+        && isValidMeeting(incoming())
+        && incoming().id == meetingId
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(meetingId)
+        && isValidMeeting(incoming())
+        && incoming().id == existing().id
+        && incoming().orgId == existing().orgId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin() ||
+          (isWakilKetuaUmum() && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'meetingType', 'date', 'time', 'locationOrLink', 'leaderName', 'attendees', 'agenda', 'minutes', 'decisions', 'followUp', 'picName', 'followUpDate', 'documentUrl', 'convertedTaskId', 'status', 'updatedAt'])) ||
+          (isKepalaDivisi() && !(existing().status in ['Selesai', 'Dibatalkan']) && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'meetingType', 'date', 'time', 'locationOrLink', 'leaderName', 'attendees', 'agenda', 'minutes', 'decisions', 'followUp', 'picName', 'followUpDate', 'documentUrl', 'convertedTaskId', 'status', 'updatedAt']))
+        );
+
+      allow delete: if canManageProgramsAndDirectives() && isValidId(meetingId);
+    }
+
+    match /reports/{reportId} {
+      allow get: if isValidId(reportId) && isActivePengurus();
+      allow list: if isActivePengurus() && resource.data.orgId == 'albahjah-pusat';
+
+      allow create: if canWriteOperational()
+        && isValidId(reportId)
+        && isValidReport(incoming())
+        && incoming().id == reportId
+        && incoming().authorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(reportId)
+        && isValidReport(incoming())
+        && incoming().id == existing().id
+        && incoming().orgId == existing().orgId
+        && incoming().authorUid == existing().authorUid
+        && incoming().authorName == existing().authorName
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin() ||
+          (isWakilKetuaUmum() && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'reportType', 'division', 'period', 'summary', 'achievements', 'challenges', 'recommendations', 'status', 'reviewedBy', 'updatedAt'])) ||
+          (isKepalaDivisi() && existing().status != 'Disetujui' && incoming().status in ['Draft', 'Diajukan', 'Perlu Revisi'] && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'reportType', 'division', 'period', 'summary', 'achievements', 'challenges', 'recommendations', 'status', 'updatedAt']))
+        );
+
+      allow delete: if canManageProgramsAndDirectives() && isValidId(reportId);
+    }
+
+    match /documents/{docId} {
+      allow get: if isValidId(docId) && isActivePengurus();
+      allow list: if isActivePengurus() && resource.data.orgId == 'albahjah-pusat';
+
+      allow create: if canWriteOperational()
+        && isValidId(docId)
+        && isValidDocument(incoming())
+        && incoming().id == docId
+        && incoming().uploadedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(docId)
+        && isValidDocument(incoming())
+        && incoming().id == existing().id
+        && incoming().orgId == existing().orgId
+        && incoming().uploadedBy == existing().uploadedBy
+        && incoming().uploadedByName == existing().uploadedByName
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin() ||
+          (canWriteOperational() && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'division', 'description', 'fileName', 'mimeType', 'fileSize', 'driveFileId', 'driveWebViewLink', 'updatedAt']))
+        );
+
+      allow delete: if canManageProgramsAndDirectives() && isValidId(docId);
+    }
+
+    match /activity_logs/{logId} {
+      allow get: if isValidId(logId) && isActivePengurus();
+      allow list: if isActivePengurus() && resource.data.orgId == 'albahjah-pusat';
+
+      allow create: if canWriteOperational()
+        && isValidId(logId)
+        && isValidActivityLog(incoming())
+        && incoming().id == logId
+        && incoming().actorUid == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}
